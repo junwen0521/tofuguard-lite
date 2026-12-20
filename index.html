@@ -1,0 +1,1429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TofuGuard Lite — Free Online Localization &amp; Font Glyph QA Checker</title>
+<meta name="description" content="Free online Localization &amp; Font Glyph QA checker for Unity / TextMeshPro / Godot. Drop a CSV/JSON and a .ttf/.otf font to catch CJK tofu boxes, broken rich-text tags and placeholder bugs in your browser." />
+<style>
+  :root {
+    --bg: #0b0e14;
+    --panel: #111622;
+    --panel-2: #161d2d;
+    --border: #232c40;
+    --border-bright: #33415c;
+    --text: #e8eef8;
+    --muted: #8b9bb4;
+    --accent: #10b981;
+    --accent-soft: rgba(16, 185, 129, 0.14);
+    --cyan: #38bdf8;
+    --err: #f43f5e;
+    --err-soft: rgba(244, 63, 94, 0.15);
+    --warn: #f59e0b;
+    --warn-soft: rgba(245, 158, 11, 0.15);
+    --purple: #a78bfa;
+    --purple-soft: rgba(167, 139, 250, 0.15);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Noto Sans TC", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: var(--sans); font-size: 14px; line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  .app { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+
+  /* Header */
+  header {
+    height: 58px; flex: 0 0 58px;
+    background: var(--panel); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 20px; gap: 16px;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo-box {
+    width: 34px; height: 34px; border-radius: 9px;
+    background: linear-gradient(135deg, #10b981, #0ea5e9);
+    display: grid; place-items: center; color: #06131a; font-weight: 800;
+    box-shadow: 0 0 18px rgba(16, 185, 129, 0.28);
+  }
+  .brand-title { font-weight: 700; font-size: 16px; letter-spacing: -0.01em; }
+  .brand-sub { font-size: 12px; color: var(--muted); }
+  .pill {
+    font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px;
+    border: 1px solid var(--border-bright); color: var(--cyan); background: rgba(56, 189, 248, 0.1);
+  }
+  .header-actions { display: flex; align-items: center; gap: 8px; }
+  button {
+    font-family: inherit; font-size: 13px; font-weight: 600;
+    border-radius: 8px; padding: 7px 13px; cursor: pointer;
+    border: 1px solid var(--border-bright); background: var(--panel-2); color: var(--text);
+    transition: all 0.15s ease;
+  }
+  button:hover:not(:disabled) { border-color: var(--cyan); background: #1c263b; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-primary {
+    background: var(--accent); color: #041b13; border-color: var(--accent);
+  }
+  .btn-primary:hover:not(:disabled) { background: #34d399; border-color: #34d399; }
+
+  /* Body Layout */
+  .workspace { flex: 1; display: flex; min-height: 0; overflow: hidden; }
+
+  /* Sidebar */
+  aside {
+    width: 330px; flex: 0 0 330px;
+    background: var(--panel); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 16px;
+  }
+  .section-title {
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
+    color: var(--muted); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .dropzone {
+    border: 1.5px dashed var(--border-bright); border-radius: 10px;
+    padding: 14px 12px; text-align: center; background: rgba(22, 29, 45, 0.55);
+    transition: border-color 0.15s, background 0.15s; cursor: pointer;
+  }
+  .dropzone:hover, .dropzone.dragover {
+    border-color: var(--accent); background: var(--accent-soft);
+  }
+  .dropzone strong { display: block; font-size: 13px; color: var(--text); margin-bottom: 2px; }
+  .dropzone span { font-size: 11.5px; color: var(--muted); }
+  .file-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .file-chip {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 7px;
+    padding: 6px 9px; font-size: 12px;
+  }
+  .file-chip .fname { font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file-chip .fmeta { font-size: 11px; color: var(--muted); flex-shrink: 0; }
+  .file-chip .fdel {
+    background: none; border: none; color: var(--muted); padding: 0 4px; font-size: 14px;
+  }
+  .file-chip .fdel:hover { color: var(--err); background: none; }
+
+  .rule-box {
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px; display: flex; flex-direction: column; gap: 9px;
+  }
+  .rule-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; }
+  .rule-row label { display: flex; align-items: center; gap: 7px; cursor: pointer; color: var(--text); }
+  input[type="text"], input[type="number"], select {
+    background: var(--bg); color: var(--text); border: 1px solid var(--border-bright);
+    border-radius: 6px; padding: 5px 8px; font-size: 12.5px; font-family: inherit;
+  }
+  input[type="number"] { width: 72px; text-align: right; font-family: var(--mono); }
+  input[type="checkbox"] { accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; }
+
+  /* Main Area */
+  main { flex: 1; display: flex; flex-direction: column; min-width: 0; overflow: hidden; padding: 18px 22px; gap: 14px; }
+
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; flex-shrink: 0; }
+  .kpi-card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 11px;
+    padding: 13px 16px; display: flex; flex-direction: column; gap: 4px;
+  }
+  .kpi-label { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
+  .kpi-val { font-size: 26px; font-weight: 800; font-family: var(--mono); letter-spacing: -0.02em; }
+  .kpi-sub { font-size: 11.5px; color: var(--muted); }
+  .c-err { color: var(--err); }
+  .c-warn { color: var(--warn); }
+  .c-ok { color: var(--accent); }
+  .c-cyan { color: var(--cyan); }
+
+  .cat-bar { display: flex; flex-wrap: wrap; gap: 7px; flex-shrink: 0; }
+  .cat-chip {
+    font-size: 12px; padding: 4px 10px; border-radius: 999px;
+    background: var(--panel); border: 1px solid var(--border); color: var(--muted);
+    cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: all 0.12s;
+  }
+  .cat-chip:hover { border-color: var(--border-bright); color: var(--text); }
+  .cat-chip.active { border-color: var(--cyan); background: rgba(56, 189, 248, 0.12); color: var(--text); }
+  .cat-chip .cnt { font-family: var(--mono); font-weight: 700; font-size: 11px; color: var(--text); }
+
+  .filter-bar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex-shrink: 0;
+  }
+  .search-input { flex: 1; min-width: 200px; padding: 7px 11px !important; }
+  .seg-group { display: inline-flex; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 2px; }
+  .seg-btn {
+    border: none; background: transparent; color: var(--muted); padding: 5px 11px; font-size: 12px; border-radius: 6px;
+  }
+  .seg-btn.active { background: var(--panel-2); color: var(--text); }
+
+  .table-wrap {
+    flex: 1; overflow: auto; background: var(--panel);
+    border: 1px solid var(--border); border-radius: 11px;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead th {
+    position: sticky; top: 0; z-index: 2;
+    background: #141a28; border-bottom: 1px solid var(--border-bright);
+    padding: 10px 12px; text-align: left; font-size: 11.5px;
+    text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 700;
+  }
+  tbody td {
+    padding: 10px 12px; border-bottom: 1px solid #1b2232; vertical-align: top;
+  }
+  tbody tr:hover { background: rgba(56, 189, 248, 0.04); }
+
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 6px;
+    font-size: 11px; font-weight: 700; font-family: var(--mono);
+  }
+  .b-Error { background: var(--err-soft); color: #fb7185; border: 1px solid rgba(244,63,94,0.3); }
+  .b-Warning { background: var(--warn-soft); color: #fbbf24; border: 1px solid rgba(245,158,11,0.3); }
+  .b-cat { background: var(--purple-soft); color: #c4b5fd; border: 1px solid rgba(167,139,250,0.28); }
+  .b-lang { background: rgba(56,189,248,0.12); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.25); }
+  .key-code { font-family: var(--mono); font-size: 12px; color: #93c5fd; font-weight: 600; }
+  .loc-code { font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+  .msg-main { font-weight: 600; color: var(--text); margin-bottom: 3px; }
+  .msg-detail { font-size: 12px; color: var(--muted); font-family: var(--mono); word-break: break-word; }
+  .msg-sample {
+    margin-top: 4px; font-size: 12px; color: #cbd5e1; background: #0d121c;
+    border: 1px solid #1e2738; border-radius: 5px; padding: 3px 7px; font-family: var(--mono);
+    display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+
+  .empty-state {
+    height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 40px; color: var(--muted); gap: 12px;
+  }
+  .empty-state h2 { margin: 0; color: var(--text); font-size: 19px; }
+  .empty-state p { margin: 0; max-width: 460px; font-size: 13.5px; }
+  /* Lite edition additions */
+  .app { height: auto; flex: 1; min-height: 0; }
+  body { display: flex; flex-direction: column; }
+  .lite-pill { background: rgba(56,189,248,.16); color: #7dd3fc; border: 1px solid rgba(56,189,248,.4); }
+  .lite-banner { display:flex; align-items:center; gap:14px; padding:8px 18px; background:#0f1a2b; border-bottom:1px solid var(--border); font-size:13px; color:#cbd5e1; }
+  .lite-banner .lite-tag { background:#38bdf8; color:#04121f; font-weight:800; font-size:11px; padding:2px 8px; border-radius:999px; letter-spacing:.4px; white-space:nowrap; }
+  .lite-banner a, .lite-footer a, .lite-modal a { color:#34d399; font-weight:700; text-decoration:none; }
+  .lite-banner a:hover, .lite-footer a:hover { text-decoration:underline; }
+  .lite-banner .grow { flex:1; }
+  .lite-banner button { font-size:12px; padding:4px 10px; }
+  .lite-footer { padding:8px 18px; border-top:1px solid var(--border); background:var(--panel); color:var(--muted); font-size:12px; display:flex; gap:16px; flex-wrap:wrap; align-items:center; }
+  .lite-footer .grow { flex:1; }
+  .lite-modal-bg { position:fixed; inset:0; background:rgba(4,7,12,.72); display:none; align-items:center; justify-content:center; z-index:1000; }
+  .lite-modal-bg.open { display:flex; }
+  .lite-modal { width:min(560px,92vw); background:var(--panel); border:1px solid var(--border-bright); border-radius:12px; padding:22px 24px; box-shadow:0 20px 60px rgba(0,0,0,.6); }
+  .lite-modal h3 { margin:0 0 10px; font-size:18px; }
+  .lite-modal p { margin:0 0 10px; color:#cbd5e1; font-size:14px; line-height:1.55; }
+  .lite-modal ul { margin:0 0 14px 18px; padding:0; color:#cbd5e1; font-size:14px; line-height:1.6; }
+  .lite-modal .row { display:flex; gap:10px; justify-content:flex-end; align-items:center; }
+  .lite-cta { display:inline-block; background:var(--accent); color:#04140d !important; font-weight:800; padding:8px 14px; border-radius:8px; }
+  #liteLimitNote { color:#fbbf24; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <div class="logo-box">TG</div>
+      <div>
+        <div class="brand-title">TofuGuard <span class="pill lite-pill">Lite · Free</span></div>
+        <div class="brand-sub">Localization &amp; Font Glyph QA &middot; Runs 100% in your browser &middot; files never uploaded</div>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button class="btn-primary" id="btnLoadDemo">Load Demo Dataset</button>
+      <button id="btnExportCsv" disabled>Export CSV</button>
+      <button id="btnExportJson" disabled>Export JSON</button>
+      <button id="btnExportHtml" disabled>Export HTML</button>
+    </div>
+  </header>
+
+  <div class="lite-banner" id="liteBanner">
+    <span class="lite-tag">FREE LITE</span>
+    <span class="grow"><span id="liteLimitNote">Scanning first 25 keys (Free Lite Demo).</span> Need unlimited rows, Unity 2022.3 LTS / Unity 6 Editor Window integration, one-click Project Asset pinging, and CSV/JSON/HTML team reports? <a href="https://wuyoung.gumroad.com/l/mwbtm" target="_blank" rel="noopener">Get the full TofuGuard Pro ($3.99) &rarr;</a></span>
+    <button id="btnLiteDetails" type="button">Lite vs Pro</button>
+  </div>
+
+  <div class="workspace">
+    <aside>
+      <div>
+        <div class="section-title">
+          <span>1. Localization Files</span>
+          <span id="locFileCount">0 loaded</span>
+        </div>
+        <div class="dropzone" id="locDropzone">
+          <strong>Drop CSV or JSON files here</strong>
+          <span>RFC 4180 CSV &middot; Flat or Nested JSON</span>
+          <input type="file" id="locFileInput" accept=".csv,.json" multiple hidden />
+        </div>
+        <div class="file-list" id="locFileList"></div>
+      </div>
+
+      <div>
+        <div class="section-title">
+          <span>2. Target Fonts (cmap 4 &amp; 12)</span>
+          <span id="fontFileCount">0 loaded</span>
+        </div>
+        <div class="dropzone" id="fontDropzone">
+          <strong>Drop .TTF / .OTF / .TTC fonts</strong>
+          <span>Verifies every Unicode &amp; CJK glyph</span>
+          <input type="file" id="fontFileInput" accept=".ttf,.otf,.ttc" multiple hidden />
+        </div>
+        <div class="file-list" id="fontFileList"></div>
+      </div>
+
+      <div>
+        <div class="section-title"><span>3. QA Rules &amp; Thresholds</span></div>
+        <div class="rule-box">
+          <div class="rule-row">
+            <span>Source Language</span>
+            <input type="text" id="optSourceLang" value="en" style="width:84px" />
+          </div>
+          <div class="rule-row">
+            <span>Max Line Length</span>
+            <input type="number" id="optMaxLine" value="48" min="0" max="500" />
+          </div>
+          <div class="rule-row">
+            <span>Max Total Length</span>
+            <input type="number" id="optMaxTotal" value="160" min="0" max="5000" />
+          </div>
+          <div class="rule-row">
+            <label><input type="checkbox" id="optCjkWeight" checked /> CJK Full-Width Weight</label>
+            <input type="number" id="optCjkFactor" value="2.0" step="0.1" min="1.0" max="3.0" />
+          </div>
+          <hr style="border:none;border-top:1px solid var(--border);margin:2px 0;" />
+          <div class="rule-row"><label><input type="checkbox" id="optDup" checked /> Duplicate Keys</label></div>
+          <div class="rule-row"><label><input type="checkbox" id="optEmpty" checked /> Empty Values</label></div>
+          <div class="rule-row"><label><input type="checkbox" id="optUntrans" checked /> Untranslated Text</label></div>
+          <div class="rule-row"><label><input type="checkbox" id="optPlaceholder" checked /> Placeholder Parity ({0}, %s)</label></div>
+          <div class="rule-row"><label><input type="checkbox" id="optRichText" checked /> Rich-Text Tag Balance</label></div>
+          <div class="rule-row"><label><input type="checkbox" id="optLength" checked /> Line/Total Length Overflow Risk</label></div>
+          <div class="rule-row"><label><input type="checkbox" id="optGlyphs" checked /> Font Glyph Coverage</label></div>
+        </div>
+      </div>
+    </aside>
+
+    <main>
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Keys Checked</div>
+          <div class="kpi-val c-cyan" id="kpiKeys">0</div>
+          <div class="kpi-sub" id="kpiFiles">No files loaded</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Cells Checked</div>
+          <div class="kpi-val" id="kpiCells">0</div>
+          <div class="kpi-sub" id="kpiLangs">Languages: —</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Errors</div>
+          <div class="kpi-val c-err" id="kpiErrors">0</div>
+          <div class="kpi-sub">Blocking QA defects</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Warnings</div>
+          <div class="kpi-val c-warn" id="kpiWarnings">0</div>
+          <div class="kpi-sub">Overflow &amp; untranslated</div>
+        </div>
+      </div>
+
+      <div class="cat-bar" id="catBar"></div>
+
+      <div class="filter-bar">
+        <input type="text" class="search-input" id="filterSearch" placeholder="Filter by key, message, codepoint (e.g. U+9F8D), or text..." />
+        <div class="seg-group" id="sevGroup">
+          <button class="seg-btn active" data-sev="All">All</button>
+          <button class="seg-btn" data-sev="Error">Errors</button>
+          <button class="seg-btn" data-sev="Warning">Warnings</button>
+        </div>
+        <select id="filterLang"><option value="All">All Languages</option></select>
+        <button id="btnResetFilters">Reset</button>
+      </div>
+
+      <div class="table-wrap" id="tableWrap">
+        <div class="empty-state" id="emptyState">
+          <h2>Ready to Inspect Your Localization Files</h2>
+          <p>Drop your game's <code>.csv</code> or <code>.json</code> localization tables and <code>.ttf</code>/<code>.otf</code> fonts on the left — or click <strong>Load Demo Dataset</strong> to test CJK glyph coverage, rich-text tag validation, placeholder parity, and overflow-risk checks immediately.</p>
+          <button class="btn-primary" id="btnLoadDemoCenter">Load Demo Dataset</button>
+        </div>
+        <table id="issuesTable" style="display:none">
+          <thead>
+            <tr>
+              <th style="width:92px">Severity</th>
+              <th style="width:165px">Category</th>
+              <th style="width:160px">Key</th>
+              <th style="width:76px">Lang</th>
+              <th style="width:155px">Location</th>
+              <th>Message &amp; Detail</th>
+            </tr>
+          </thead>
+          <tbody id="issuesTbody"></tbody>
+        </table>
+      </div>
+    </main>
+  </div>
+</div>
+
+<footer class="lite-footer">
+  <span>TofuGuard Lite &middot; free online demo &middot; MIT licensed &middot; <a href="https://github.com/junwen0521/tofuguard-lite" target="_blank" rel="noopener">Source on GitHub</a></span>
+  <span class="grow"></span>
+  <span>Scanning first 25 keys (Free Lite Demo). Full version: unlimited keys + Unity Editor Window &mdash; <a href="https://wuyoung.gumroad.com/l/mwbtm" target="_blank" rel="noopener">TofuGuard Pro ($3.99) &rarr;</a></span>
+  <span>Support: <a href="mailto:wuyoung877-xyf8e0@mail.grokbot.com">wuyoung877-xyf8e0@mail.grokbot.com</a></span>
+</footer>
+
+<div class="lite-modal-bg" id="liteModal" role="dialog" aria-modal="true" aria-labelledby="liteModalTitle">
+  <div class="lite-modal">
+    <h3 id="liteModalTitle">TofuGuard Lite vs. full TofuGuard Pro</h3>
+    <p><strong>Scanning first 25 keys (Free Lite Demo).</strong> The Lite checker runs the same binary <code>cmap</code> Format 4 &amp; 12 glyph checks, TMP / UGUI rich-text tag validation and placeholder parity checks, limited to the first 25 localization keys.</p>
+    <p>Need unlimited rows, Unity 2022.3 LTS / Unity 6 Editor Window integration, one-click Project Asset pinging, and CSV/JSON/HTML team reports? Get the full TofuGuard Pro ($3.99) &rarr; <a href="https://wuyoung.gumroad.com/l/mwbtm" target="_blank" rel="noopener">https://wuyoung.gumroad.com/l/mwbtm</a></p>
+    <ul>
+      <li>Unlimited keys and files, scanned inside the Unity Editor</li>
+      <li>Ping the offending String Table / font asset in the Project window</li>
+      <li>CSV / JSON / HTML reports for translators and QA</li>
+      <li>Offline single-file HTML5 app included</li>
+    </ul>
+    <div class="row">
+      <button id="btnLiteClose" type="button">Continue with Lite</button>
+      <a class="lite-cta" href="https://wuyoung.gumroad.com/l/mwbtm" target="_blank" rel="noopener">Get TofuGuard Pro ($3.99)</a>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  "use strict";
+
+  // ===================== 1. RFC 4180 CSV PARSER =====================
+  const METADATA_COLS = new Set(["context", "notes", "note", "comment", "comments", "description", "speaker"]);
+  const COMMON_LANGS = new Set([
+    "en","en-us","en-gb","zh","zh-tw","zh-cn","zh-hk","zh-hans","zh-hant",
+    "ja","ja-jp","ko","ko-kr","fr","de","es","pt","pt-br","ru","it","th","vi","id","ar","pl","tr"
+  ]);
+
+  function parseCsvRows(content) {
+    const rows = [];
+    if (!content) return rows;
+    let i = content.charCodeAt(0) === 0xFEFF ? 1 : 0;
+    const len = content.length;
+    let lineNumber = 1;
+    let currentRow = { lineNumber: 1, fields: [] };
+    let field = "";
+    let inQuotes = false;
+    let fieldStarted = false;
+
+    const isRowEmpty = (r) => r.fields.length === 0 || r.fields.every((f) => f === "");
+
+    while (i < len) {
+      const c = content[i];
+      if (inQuotes) {
+        if (c === '"') {
+          if (i + 1 < len && content[i + 1] === '"') {
+            field += '"';
+            i += 2;
+          } else {
+            inQuotes = false;
+            i++;
+          }
+        } else if (c === "\r") {
+          field += "\n";
+          i += (i + 1 < len && content[i + 1] === "\n") ? 2 : 1;
+          lineNumber++;
+        } else if (c === "\n") {
+          field += "\n";
+          lineNumber++;
+          i++;
+        } else {
+          field += c;
+          i++;
+        }
+      } else {
+        if (c === '"' && !fieldStarted) {
+          inQuotes = true;
+          fieldStarted = true;
+          i++;
+        } else if (c === ",") {
+          currentRow.fields.push(field);
+          field = "";
+          fieldStarted = false;
+          i++;
+        } else if (c === "\r" || c === "\n") {
+          currentRow.fields.push(field);
+          field = "";
+          fieldStarted = false;
+          if (!isRowEmpty(currentRow)) rows.push(currentRow);
+          i += (c === "\r" && i + 1 < len && content[i + 1] === "\n") ? 2 : 1;
+          lineNumber++;
+          currentRow = { lineNumber, fields: [] };
+        } else {
+          field += c;
+          fieldStarted = true;
+          i++;
+        }
+      }
+    }
+    if (field.length > 0 || currentRow.fields.length > 0 || fieldStarted) {
+      currentRow.fields.push(field);
+      if (!isRowEmpty(currentRow)) rows.push(currentRow);
+    }
+    return rows;
+  }
+
+  function parseCsvTable(content, sourceFile) {
+    const table = { sourceFile, languages: [], entries: [], parseIssues: [] };
+    const rows = parseCsvRows(content);
+    if (rows.length === 0) {
+      table.parseIssues.push({ severity: "Error", category: "ParseError", key: "", language: "*", sourceFile, lineNumber: 1, message: "CSV file is empty.", detail: "", sampleText: "" });
+      return table;
+    }
+    const header = rows[0].fields;
+    if (header.length < 2) {
+      table.parseIssues.push({ severity: "Error", category: "ParseError", key: "", language: "*", sourceFile, lineNumber: 1, message: "CSV header must have a key column and at least one language column.", detail: "", sampleText: "" });
+      return table;
+    }
+    let keyIdx = 0;
+    for (let c = 0; c < header.length; c++) {
+      const h = header[c].trim().toLowerCase();
+      if (h === "key" || h === "id" || h === "string_id") { keyIdx = c; break; }
+    }
+    const langCols = [];
+    for (let c = 0; c < header.length; c++) {
+      if (c === keyIdx) continue;
+      const name = header[c].trim();
+      if (!name || METADATA_COLS.has(name.toLowerCase())) continue;
+      langCols.push({ idx: c, name });
+      table.languages.push(name);
+    }
+    for (let r = 1; r < rows.length; r++) {
+      const row = rows[r];
+      const key = (row.fields[keyIdx] || "").trim();
+      if (!key) {
+        table.parseIssues.push({ severity: "Error", category: "ParseError", key: "", language: "*", sourceFile, lineNumber: row.lineNumber, message: "Row has an empty localization key.", detail: "", sampleText: "" });
+        continue;
+      }
+      const values = {};
+      for (const lc of langCols) {
+        values[lc.name] = row.fields[lc.idx] !== undefined ? row.fields[lc.idx] : "";
+      }
+      table.entries.push({ key, lineNumber: row.lineNumber, sourceFile, values });
+    }
+    return table;
+  }
+
+  // ===================== 2. JSON PARSER =====================
+  function flattenJson(obj, prefix, out) {
+    for (const [k, v] of Object.entries(obj)) {
+      const fullKey = prefix ? (prefix + "." + k) : k;
+      if (v && typeof v === "object" && !Array.isArray(v)) {
+        flattenJson(v, fullKey, out);
+      } else if (Array.isArray(v)) {
+        v.forEach((item, idx) => {
+          const ak = fullKey + "[" + idx + "]";
+          if (item && typeof item === "object") flattenJson(item, ak, out);
+          else out.push([ak, item == null ? "" : String(item)]);
+        });
+      } else {
+        out.push([fullKey, v == null ? "" : String(v)]);
+      }
+    }
+  }
+
+  function parseJsonTable(content, sourceFile) {
+    const table = { sourceFile, languages: [], entries: [], parseIssues: [] };
+    let root;
+    try {
+      const clean = content.charCodeAt(0) === 0xFEFF ? content.slice(1) : content;
+      root = JSON.parse(clean);
+    } catch (e) {
+      table.parseIssues.push({ severity: "Error", category: "ParseError", key: "", language: "*", sourceFile, lineNumber: 1, message: "Invalid JSON: " + e.message, detail: "", sampleText: "" });
+      return table;
+    }
+    if (!root || typeof root !== "object" || Array.isArray(root)) {
+      table.parseIssues.push({ severity: "Error", category: "ParseError", key: "", language: "*", sourceFile, lineNumber: 1, message: "Root JSON value must be an object.", detail: "", sampleText: "" });
+      return table;
+    }
+
+    const topKeys = Object.keys(root);
+    const isLangRooted = topKeys.length > 0 && topKeys.every((k) => root[k] && typeof root[k] === "object" && !Array.isArray(root[k]))
+      && topKeys.filter((k) => COMMON_LANGS.has(k.toLowerCase())).length >= Math.min(2, topKeys.length);
+
+    const isKeyToLang = !isLangRooted && topKeys.length > 0 && topKeys.slice(0, 5).every((k) => {
+      const v = root[k];
+      if (!v || typeof v !== "object" || Array.isArray(v)) return false;
+      return Object.keys(v).filter((lk) => COMMON_LANGS.has(lk.toLowerCase()) && typeof v[lk] === "string").length >= 2;
+    });
+
+    if (isLangRooted) {
+      const entryMap = new Map();
+      for (const lang of topKeys) {
+        table.languages.push(lang);
+        const flat = [];
+        flattenJson(root[lang], "", flat);
+        for (const [k, val] of flat) {
+          let entry = entryMap.get(k);
+          if (!entry) {
+            entry = { key: k, lineNumber: 1, sourceFile, values: {} };
+            entryMap.set(k, entry);
+            table.entries.push(entry);
+          }
+          entry.values[lang] = val;
+        }
+      }
+    } else if (isKeyToLang) {
+      const langSet = new Set();
+      for (const k of topKeys) {
+        const entry = { key: k, lineNumber: 1, sourceFile, values: {} };
+        for (const [lang, val] of Object.entries(root[k])) {
+          if (!langSet.has(lang)) { langSet.add(lang); table.languages.push(lang); }
+          entry.values[lang] = val == null ? "" : String(val);
+        }
+        table.entries.push(entry);
+      }
+    } else {
+      const base = sourceFile.replace(/^.*[/\\]/, "").replace(/\.[^.]+$/, "");
+      const lang = COMMON_LANGS.has(base.toLowerCase()) ? base : "en";
+      table.languages.push(lang);
+      const flat = [];
+      flattenJson(root, "", flat);
+      for (const [k, val] of flat) {
+        table.entries.push({ key: k, lineNumber: 1, sourceFile, values: { [lang]: val } });
+      }
+    }
+    return table;
+  }
+
+  // ===================== 3. TRUETYPE / OPENTYPE CMAP PARSER (FORMAT 4 & 12) =====================
+  function parseFontCmap(arrayBuffer, fileName) {
+    const view = new DataView(arrayBuffer);
+    const len = view.byteLength;
+    if (len < 12) throw new Error("Buffer too small to be SFNT font.");
+
+    let sfntOffset = 0;
+    let tag0 = view.getUint32(0, false);
+    if (tag0 === 0x74746366) { // 'ttcf'
+      if (len < 16) throw new Error("Invalid TTC header.");
+      const numFonts = view.getUint32(8, false);
+      if (numFonts === 0) throw new Error("Empty TTC collection.");
+      sfntOffset = view.getUint32(12, false);
+      if (sfntOffset < 0 || sfntOffset + 12 > len) throw new Error("Invalid TTC font offset.");
+      tag0 = view.getUint32(sfntOffset, false);
+    }
+    if (tag0 !== 0x00010000 && tag0 !== 0x4F54544F && tag0 !== 0x74727565 && tag0 !== 0x74797031) {
+      throw new Error("Unsupported SFNT signature: 0x" + tag0.toString(16).toUpperCase());
+    }
+
+    const numTables = view.getUint16(sfntOffset + 4, false);
+    let cmapOffset = -1, nameOffset = -1;
+    for (let i = 0; i < numTables; i++) {
+      const pos = sfntOffset + 12 + i * 16;
+      if (pos + 16 > len) break;
+      const tag = view.getUint32(pos, false);
+      const off = view.getUint32(pos + 8, false);
+      if (tag === 0x636D6170) cmapOffset = off;
+      else if (tag === 0x6E616D65) nameOffset = off;
+    }
+    if (cmapOffset < 0 || cmapOffset + 4 > len) throw new Error("No 'cmap' table found.");
+
+    const numRecords = view.getUint16(cmapOffset + 2, false);
+    let bestOffset = -1, bestPrio = -1, bestFormat = 0;
+    for (let i = 0; i < numRecords; i++) {
+      const rec = cmapOffset + 4 + i * 8;
+      if (rec + 8 > len) break;
+      const plat = view.getUint16(rec, false);
+      const enc = view.getUint16(rec + 2, false);
+      const subOff = cmapOffset + view.getUint32(rec + 4, false);
+      if (subOff + 2 > len) continue;
+      const fmt = view.getUint16(subOff, false);
+      let prio = -1;
+      if (fmt === 12) prio = (plat === 3 && enc === 10) ? 100 : (plat === 0 ? 95 : 80);
+      else if (fmt === 4) prio = (plat === 3 && enc === 1) ? 70 : (plat === 0 ? 65 : 50);
+      if (prio > bestPrio) { bestPrio = prio; bestOffset = subOff; bestFormat = fmt; }
+    }
+    if (bestOffset < 0) throw new Error("No Format 4 or Format 12 cmap subtable found.");
+
+    const rawRanges = [];
+    if (bestFormat === 12) {
+      const numGroups = view.getUint32(bestOffset + 12, false);
+      for (let i = 0; i < numGroups; i++) {
+        const p = bestOffset + 16 + i * 12;
+        if (p + 12 > len) break;
+        let s = view.getUint32(p, false);
+        const e = Math.min(view.getUint32(p + 4, false), 0x10FFFF);
+        const g = view.getUint32(p + 8, false);
+        if (g === 0) { if (s >= e) continue; s++; }
+        if (s <= e) rawRanges.push([s, e]);
+      }
+    } else if (bestFormat === 4) {
+      const segCountX2 = view.getUint16(bestOffset + 6, false);
+      const segCount = segCountX2 >> 1;
+      const endOff = bestOffset + 14;
+      const startOff = endOff + segCountX2 + 2;
+      const deltaOff = startOff + segCountX2;
+      const rangeOff = deltaOff + segCountX2;
+      if (rangeOff + segCountX2 > len) throw new Error("Truncated cmap Format 4 subtable.");
+      for (let s = 0; s < segCount; s++) {
+        const endCode = view.getUint16(endOff + s * 2, false);
+        const startCode = view.getUint16(startOff + s * 2, false);
+        const idDelta = view.getInt16(deltaOff + s * 2, false);
+        const idRangeOffset = view.getUint16(rangeOff + s * 2, false);
+        if (startCode === 0xFFFF && endCode === 0xFFFF) continue;
+
+        let runStart = -1;
+        const rangeFieldPos = rangeOff + s * 2;
+        for (let c = startCode; c <= endCode; c++) {
+          let gid = 0;
+          if (idRangeOffset === 0) {
+            gid = (c + idDelta) & 0xFFFF;
+          } else {
+            const gPos = rangeFieldPos + idRangeOffset + (c - startCode) * 2;
+            if (gPos + 2 <= len) {
+              gid = view.getUint16(gPos, false);
+              if (gid !== 0) gid = (gid + idDelta) & 0xFFFF;
+            }
+          }
+          if (gid !== 0) {
+            if (runStart < 0) runStart = c;
+          } else if (runStart >= 0) {
+            rawRanges.push([runStart, c - 1]);
+            runStart = -1;
+          }
+        }
+        if (runStart >= 0) rawRanges.push([runStart, endCode]);
+      }
+    }
+
+    rawRanges.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const merged = [];
+    for (const r of rawRanges) {
+      if (merged.length === 0 || r[0] > merged[merged.length - 1][1] + 1) merged.push([r[0], r[1]]);
+      else if (r[1] > merged[merged.length - 1][1]) merged[merged.length - 1][1] = r[1];
+    }
+    const glyphCount = merged.reduce((acc, r) => acc + (r[1] - r[0] + 1), 0);
+
+    let fontName = fileName.replace(/\.[^.]+$/, "");
+    if (nameOffset >= 0 && nameOffset + 6 <= len) {
+      try {
+        const count = view.getUint16(nameOffset + 2, false);
+        const strBase = nameOffset + view.getUint16(nameOffset + 4, false);
+        for (let i = 0; i < count; i++) {
+          const rec = nameOffset + 6 + i * 12;
+          if (rec + 12 > len) break;
+          const plat = view.getUint16(rec, false);
+          const nameId = view.getUint16(rec + 6, false);
+          const sLen = view.getUint16(rec + 8, false);
+          const sOff = view.getUint16(rec + 10, false);
+          if (nameId === 4 && (plat === 3 || plat === 0) && strBase + sOff + sLen <= len) {
+            let decoded = "";
+            for (let b = 0; b < sLen; b += 2) decoded += String.fromCharCode(view.getUint16(strBase + sOff + b, false));
+            if (decoded.trim()) { fontName = decoded.trim(); break; }
+          }
+        }
+      } catch (_) {}
+    }
+
+    function hasGlyph(cp) {
+      let lo = 0, hi = merged.length - 1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (cp < merged[mid][0]) hi = mid - 1;
+        else if (cp > merged[mid][1]) lo = mid + 1;
+        else return true;
+      }
+      return false;
+    }
+
+    function findMissing(text) {
+      const missing = [];
+      const seen = new Set();
+      for (const ch of text) {
+        const cp = ch.codePointAt(0);
+        if (cp <= 0x20 || cp === 0x7F || cp === 0xFEFF || cp === 0x200B || cp === 0x200C || cp === 0x200D) continue;
+        if (!hasGlyph(cp) && !seen.has(cp)) { seen.add(cp); missing.push(cp); }
+      }
+      return missing;
+    }
+
+    return { fontName, fileName, cmapFormat: bestFormat, glyphCount, hasGlyph, findMissing };
+  }
+
+  // Build a real, valid minimal TrueType SFNT buffer with cmap Format 4 (ASCII + Latin + Japanese Kana) for instant Demo testing
+  function buildDemoTrueTypeFontBuffer() {
+    // Segments: ASCII 0x0020-0x007E, Latin/Punct 0x2000-0x206F, CJK Punct+Kana 0x3000-0x30FF, Basic CJK subset 0x4E00-0x7FFF, sentinel 0xFFFF
+    // Deliberately omits 0x8000-0x9FFF (e.g. 龍 U+9F8D, 靐 U+9750, 鍵 U+9375) and Plane 2 (𠀀 U+20000) & Emoji (✨ U+2728)
+    const segs = [
+      [0x0020, 0x007E],
+      [0x2000, 0x206F],
+      [0x3000, 0x30FF],
+      [0x4E00, 0x7FFF],
+      [0xFF01, 0xFF60],
+      [0xFFFF, 0xFFFF]
+    ];
+    const segCount = segs.length;
+    const fmt4Len = 14 + segCount * 8 + 2;
+    const cmapLen = 4 + 8 + fmt4Len;
+    const headerLen = 12 + 16; // 1 table: cmap
+    const totalLen = headerLen + cmapLen;
+    const buf = new ArrayBuffer(totalLen);
+    const v = new DataView(buf);
+
+    // SFNT header
+    v.setUint32(0, 0x00010000, false);
+    v.setUint16(4, 1, false);
+    // Table record: 'cmap'
+    v.setUint32(12, 0x636D6170, false);
+    v.setUint32(20, headerLen, false);
+    v.setUint32(24, cmapLen, false);
+
+    // cmap header
+    let p = headerLen;
+    v.setUint16(p, 0, false);
+    v.setUint16(p + 2, 1, false);
+    // encoding record: Platform 3, Encoding 1, Offset 12
+    v.setUint16(p + 4, 3, false);
+    v.setUint16(p + 6, 1, false);
+    v.setUint32(p + 8, 12, false);
+
+    // Format 4 subtable
+    const s = p + 12;
+    v.setUint16(s, 4, false);
+    v.setUint16(s + 2, fmt4Len, false);
+    v.setUint16(s + 4, 0, false);
+    v.setUint16(s + 6, segCount * 2, false);
+
+    const endOff = s + 14;
+    const startOff = endOff + segCount * 2 + 2;
+    const deltaOff = startOff + segCount * 2;
+    const rangeOff = deltaOff + segCount * 2;
+    let nextGlyph = 1;
+    for (let i = 0; i < segCount; i++) {
+      const [sc, ec] = segs[i];
+      v.setUint16(endOff + i * 2, ec, false);
+      v.setUint16(startOff + i * 2, sc, false);
+      const delta = (sc === 0xFFFF) ? 1 : ((nextGlyph - sc) & 0xFFFF);
+      v.setInt16(deltaOff + i * 2, delta > 32767 ? delta - 65536 : delta, false);
+      v.setUint16(rangeOff + i * 2, 0, false);
+      nextGlyph = (nextGlyph + (ec - sc + 1)) & 0xFFFF;
+      if (nextGlyph === 0) nextGlyph = 1;
+    }
+    return buf;
+  }
+
+  // ===================== 4. PLACEHOLDERS & RICH TEXT =====================
+  const BRACE_RE = /(?<!\{)\{([a-zA-Z0-9_]+(?:,[-+]?\d+)?(?::[^{}]+)?)\}(?!\})/g;
+  const PRINTF_RE = /(?<!%)%(?:\d+\$)?[-+#0]*(?:\d+|\*)?(?:\.(?:\d+|\*))?[hlL]?[diuoxXfFeEgGaAcspn]/g;
+
+  function extractPlaceholders(text) {
+    if (!text) return [];
+    const clean = text.replace(/\{\{/g, "").replace(/\}\}/g, "").replace(/%%/g, "");
+    const out = [];
+    let m;
+    BRACE_RE.lastIndex = 0;
+    while ((m = BRACE_RE.exec(clean)) !== null) out.push("{" + m[1] + "}");
+    PRINTF_RE.lastIndex = 0;
+    while ((m = PRINTF_RE.exec(clean)) !== null) out.push(m[0]);
+    return out;
+  }
+
+  function hasUnbalancedBraces(text) {
+    if (!text) return false;
+    const clean = text.replace(/\{\{/g, "").replace(/\}\}/g, "");
+    let depth = 0;
+    for (const ch of clean) {
+      if (ch === "{") depth++;
+      else if (ch === "}") { depth--; if (depth < 0) return true; }
+    }
+    return depth !== 0;
+  }
+
+  function checkPlaceholderParity(src, dst) {
+    const errors = [];
+    if (hasUnbalancedBraces(dst)) errors.push("Unbalanced curly braces in target string.");
+    const countMap = (arr) => {
+      const m = new Map();
+      for (const t of arr) m.set(t, (m.get(t) || 0) + 1);
+      return m;
+    };
+    const sc = countMap(extractPlaceholders(src));
+    const dc = countMap(extractPlaceholders(dst));
+    for (const [k, v] of sc.entries()) {
+      const dv = dc.get(k) || 0;
+      if (dv < v) errors.push("Missing placeholder " + k + (v - dv > 1 ? " (x" + (v - dv) + ")" : ""));
+    }
+    for (const [k, v] of dc.entries()) {
+      const sv = sc.get(k) || 0;
+      if (v > sv) errors.push("Unexpected extra placeholder " + k + (v - sv > 1 ? " (x" + (v - sv) + ")" : ""));
+    }
+    return errors;
+  }
+
+  const SELF_CLOSING_TAGS = new Set(["br", "sprite", "space", "pos", "page", "line-indent", "quad"]);
+  const KNOWN_TAGS = new Set([
+    "b","i","u","s","color","size","sprite","align","alpha","cspace","font","indent",
+    "line-height","line-indent","link","lowercase","uppercase","smallcaps","margin","mark",
+    "mspace","nobr","noparse","page","pos","rotate","space","style","sub","sup","voffset",
+    "width","material","gradient","allcaps","br","quad"
+  ]);
+  const TAG_RE = /<(\/?)(#[0-9a-fA-F]{1,12}|[a-zA-Z][a-zA-Z0-9-]*)([^<>]*?)(\/?)>/g;
+  const BR_TAG_RE = /<br\s*\/?>/gi;
+  const STRIP_TAG_RE = /<#[0-9a-fA-F]{3,8}>|<\/?[a-zA-Z][a-zA-Z0-9-]*(?:=[^<>]*|\s+[^<>]*)?\/?>/g;
+  const UNCLOSED_ANGLE_RE = /<(?:(?:\/?(?:color|size|sprite|align|font|link|mark|style|b|i|u|s)\b)|#[0-9a-fA-F])[^<>]*$/i;
+
+  function stripRichText(s) { return s ? s.replace(BR_TAG_RE, "\n").replace(STRIP_TAG_RE, "") : ""; }
+
+  function validateRichText(text) {
+    const errors = [];
+    if (!text) return errors;
+    if (UNCLOSED_ANGLE_RE.test(text)) errors.push("Malformed rich-text tag: missing closing '>' bracket.");
+    const stack = [];
+    let insideNoParse = false;
+    TAG_RE.lastIndex = 0;
+    let m;
+    while ((m = TAG_RE.exec(text)) !== null) {
+      const isClosing = m[1] === "/";
+      const rawName = m[2];
+      const attr = m[3];
+      const selfClosed = m[4] === "/";
+      if (rawName[0] === "#") {
+        if (insideNoParse) continue;
+        if (isClosing) {
+          errors.push("Invalid closing hex color tag </" + rawName + ">; close with </color>.");
+          continue;
+        }
+        const hexLen = rawName.length - 1;
+        if ((attr && attr.trim()) || (hexLen !== 3 && hexLen !== 4 && hexLen !== 6 && hexLen !== 8)) {
+          errors.push("Malformed hex color tag <" + rawName + attr + ">: expected 3, 4, 6, or 8 hex digits.");
+          continue;
+        }
+        if (!selfClosed) stack.push("color");
+        continue;
+      }
+      const tag = rawName.toLowerCase();
+      if (!KNOWN_TAGS.has(tag)) continue;
+
+      if (insideNoParse) {
+        if (isClosing && tag === "noparse") {
+          insideNoParse = false;
+          if (stack.length && stack[stack.length - 1] === "noparse") stack.pop();
+        }
+        continue;
+      }
+      if (!isClosing && attr && attr.trim() === "=") errors.push("Malformed tag <" + tag + "=>: missing attribute value.");
+      if (selfClosed || SELF_CLOSING_TAGS.has(tag)) {
+        if (isClosing && SELF_CLOSING_TAGS.has(tag)) errors.push("Self-closing tag </" + tag + "> does not require a closing tag.");
+        continue;
+      }
+      if (!isClosing) {
+        stack.push(tag);
+        if (tag === "noparse") insideNoParse = true;
+      } else {
+        if (stack.length === 0) errors.push("Stray closing tag </" + tag + "> with no matching opening tag.");
+        else if (stack[stack.length - 1] === tag) stack.pop();
+        else {
+          const expected = stack[stack.length - 1];
+          errors.push("Mismatched closing tag </" + tag + "> (expected </" + expected + ">).");
+          const idx = stack.lastIndexOf(tag);
+          if (idx >= 0) stack.splice(idx);
+        }
+      }
+    }
+    while (stack.length > 0) errors.push("Unclosed rich-text tag <" + stack.pop() + ">.");
+    return errors;
+  }
+
+  function isFullWidthOrCjk(cp) {
+    return (cp >= 0x1100 && cp <= 0x11FF) || (cp >= 0x2E80 && cp <= 0x31FF)
+      || (cp >= 0x3400 && cp <= 0x4DBF) || (cp >= 0x4E00 && cp <= 0x9FFF)
+      || (cp >= 0xAC00 && cp <= 0xD7AF) || (cp >= 0xF900 && cp <= 0xFAFF)
+      || (cp >= 0xFF01 && cp <= 0xFF60) || (cp >= 0x20000 && cp <= 0x2FA1F);
+  }
+
+  function weightedLength(str, useCjk, weight) {
+    if (!str) return 0;
+    let total = 0;
+    for (const ch of str) {
+      total += (useCjk && isFullWidthOrCjk(ch.codePointAt(0))) ? weight : 1;
+    }
+    return total;
+  }
+
+  // ===================== 5. ANALYZER =====================
+  function analyze(tables, fonts, opts) {
+    const report = {
+      generatedAtUtc: new Date().toISOString(),
+      sourceLanguage: opts.sourceLanguage,
+      totalKeys: 0,
+      totalCellsChecked: 0,
+      languages: [],
+      sourceFiles: [],
+      issues: []
+    };
+    const allLangs = new Set();
+    const seenKeys = new Map();
+
+    const resolveFont = (lang) => {
+      const exact = fonts.find((f) => f.lang.toLowerCase() === lang.toLowerCase());
+      if (exact) return exact.coverage;
+      const prefix = lang.split(/[-_]/)[0].toLowerCase();
+      const pref = fonts.find((f) => f.lang.toLowerCase() === prefix);
+      if (pref) return pref.coverage;
+      const def = fonts.find((f) => f.lang === "*");
+      return def ? def.coverage : null;
+    };
+
+    const trunc = (s, n = 90) => {
+      const flat = (s || "").replace(/\r/g, "").replace(/\n/g, " \\n ");
+      return flat.length <= n ? flat : flat.slice(0, n - 3) + "...";
+    };
+
+    for (const table of tables) {
+      if (!report.sourceFiles.includes(table.sourceFile)) report.sourceFiles.push(table.sourceFile);
+      for (const pi of table.parseIssues) report.issues.push(pi);
+      for (const l of table.languages) if (!allLangs.has(l)) { allLangs.add(l); report.languages.push(l); }
+
+      for (const entry of table.entries) {
+        report.totalKeys++;
+        if (opts.checkDup) {
+          if (seenKeys.has(entry.key)) {
+            report.issues.push({
+              severity: "Error", category: "DuplicateKey", key: entry.key, language: "*",
+              sourceFile: entry.sourceFile, lineNumber: entry.lineNumber,
+              message: "Duplicate localization key '" + entry.key + "'.",
+              detail: "First defined at " + seenKeys.get(entry.key), sampleText: ""
+            });
+          } else {
+            seenKeys.set(entry.key, entry.sourceFile + ":" + entry.lineNumber);
+          }
+        }
+
+        const srcText = entry.values[opts.sourceLanguage] ?? entry.values[table.languages[0]] ?? "";
+
+        for (const lang of table.languages) {
+          const val = entry.values[lang] ?? "";
+          report.totalCellsChecked++;
+          const isSrc = lang.toLowerCase() === opts.sourceLanguage.toLowerCase();
+
+          if (opts.checkEmpty && !val.trim()) {
+            report.issues.push({
+              severity: "Error", category: "EmptyValue", key: entry.key, language: lang,
+              sourceFile: entry.sourceFile, lineNumber: entry.lineNumber,
+              message: "Missing or empty translation for '" + lang + "'.",
+              detail: srcText ? ("Source (" + opts.sourceLanguage + "): " + trunc(srcText, 75)) : "",
+              sampleText: ""
+            });
+            continue;
+          }
+
+          if (opts.checkUntrans && !isSrc && srcText.trim() && val.trim().length >= 3 && val.trim() === srcText.trim() && /\p{L}/u.test(val)) {
+            report.issues.push({
+              severity: "Warning", category: "Untranslated", key: entry.key, language: lang,
+              sourceFile: entry.sourceFile, lineNumber: entry.lineNumber,
+              message: "Text in '" + lang + "' is identical to source ('" + opts.sourceLanguage + "').",
+              detail: "Possible untranslated string copied from source language.",
+              sampleText: trunc(val)
+            });
+          }
+
+          if (opts.checkPlaceholder && !isSrc && srcText) {
+            for (const err of checkPlaceholderParity(srcText, val)) {
+              report.issues.push({
+                severity: "Error", category: "PlaceholderMismatch", key: entry.key, language: lang,
+                sourceFile: entry.sourceFile, lineNumber: entry.lineNumber,
+                message: err, detail: "Source: " + trunc(srcText, 80), sampleText: trunc(val)
+              });
+            }
+          } else if (opts.checkPlaceholder && isSrc && hasUnbalancedBraces(val)) {
+            report.issues.push({
+              severity: "Error", category: "PlaceholderMismatch", key: entry.key, language: lang,
+              sourceFile: entry.sourceFile, lineNumber: entry.lineNumber,
+              message: "Unbalanced curly braces in source string.", detail: "Check format placeholder syntax.", sampleText: trunc(val)
+            });
+          }
+
+          if (opts.checkRichText) {
+            for (const err of validateRichText(val)) {
+              report.issues.push({
+                severity: "Error", category: "RichTextTagError", key: entry.key, language: lang,
+                sourceFile: entry.sourceFile, lineNumber: entry.lineNumber,
+                message: err, detail: "Invalid Unity TextMeshPro / UGUI rich-text markup.", sampleText: trunc(val)
+              });
+            }
+          }
+
+          const plain = stripRichText(val);
+
+          if (opts.checkLength) {
+            const lines = plain.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
+            if (opts.maxLine > 0) {
+              for (let li = 0; li < lines.length; li++) {
+                const w = weightedLength(lines[li], opts.useCjkWeight, opts.cjkFactor);
+                if (w > opts.maxLine) {
+                  report.issues.push({
+                    severity: "Warning", category: "LengthOverflow", key: entry.key, language: lang,
+                    sourceFile: entry.sourceFile, lineNumber: entry.lineNumber,
+                    message: "Line " + (li + 1) + " exceeds max length (" + w.toFixed(1).replace(/\.0$/, "") + " / " + opts.maxLine + (opts.useCjkWeight ? " weighted" : " chars") + ").",
+                    detail: "Weighted character count exceeds the configured limit (overflow risk).", sampleText: trunc(lines[li])
+                  });
+                  break;
+                }
+              }
+            }
+            if (opts.maxTotal > 0) {
+              const tw = weightedLength(plain.replace(/[\r\n]/g, ""), opts.useCjkWeight, opts.cjkFactor);
+              if (tw > opts.maxTotal) {
+                report.issues.push({
+                  severity: "Warning", category: "LengthOverflow", key: entry.key, language: lang,
+                  sourceFile: entry.sourceFile, lineNumber: entry.lineNumber,
+                  message: "Total text exceeds max length (" + tw.toFixed(1).replace(/\.0$/, "") + " / " + opts.maxTotal + ").",
+                  detail: "Consider splitting dialogue across multiple pages.", sampleText: trunc(plain)
+                });
+              }
+            }
+          }
+
+          if (opts.checkGlyphs) {
+            const font = resolveFont(lang);
+            if (font) {
+              const missing = font.findMissing(plain);
+              if (missing.length > 0) {
+                const fmt = missing.slice(0, 10).map((cp) => "'" + String.fromCodePoint(cp) + "' (U+" + cp.toString(16).toUpperCase().padStart(4, "0") + ")").join(", ")
+                  + (missing.length > 10 ? " (+" + (missing.length - 10) + " more)" : "");
+                report.issues.push({
+                  severity: "Error", category: "MissingGlyph", key: entry.key, language: lang,
+                  sourceFile: entry.sourceFile, lineNumber: entry.lineNumber,
+                  message: missing.length + " missing glyph(s) in font '" + font.fontName + "' (cmap fmt " + font.cmapFormat + ").",
+                  detail: "Missing: " + fmt, sampleText: trunc(plain)
+                });
+              }
+            }
+          }
+        }
+      }
+    }
+    return report;
+  }
+
+  // ===================== 6. EXPORTERS =====================
+  function csvEsc(s) {
+    s = s == null ? "" : String(s);
+    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  function exportCsv(r) {
+    const lines = ["Severity,Category,Key,Language,SourceFile,Line,Message,Detail,SampleText"];
+    for (const i of r.issues) {
+      lines.push([i.severity, i.category, i.key, i.language, i.sourceFile, i.lineNumber, i.message, i.detail, i.sampleText].map(csvEsc).join(","));
+    }
+    return lines.join("\n");
+  }
+  function escHtml(s) {
+    return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+  function exportHtml(r) {
+    const errs = r.issues.filter((x) => x.severity === "Error").length;
+    const warns = r.issues.filter((x) => x.severity === "Warning").length;
+    const rows = r.issues.map((i) =>
+      "<tr><td><span class=\"b b-" + escHtml(i.severity) + "\">" + escHtml(i.severity) + "</span></td><td>" + escHtml(i.category) +
+      "</td><td><code>" + escHtml(i.key) + "</code></td><td>" + escHtml(i.language) + "</td><td>" + escHtml(i.sourceFile) + ":" + i.lineNumber +
+      "</td><td><strong>" + escHtml(i.message) + "</strong>" + (i.detail ? "<br><small>" + escHtml(i.detail) + "</small>" : "") + "</td></tr>"
+    ).join("\n");
+    return "<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><title>TofuGuard Report</title><style>body{font-family:system-ui,sans-serif;background:#0b0e14;color:#e8eef8;padding:24px;}table{width:100%;border-collapse:collapse;margin-top:16px;font-size:13px;}th,td{padding:9px 11px;border-bottom:1px solid #232c40;text-align:left;}th{background:#111622;color:#8b9bb4;}.b{padding:2px 8px;border-radius:6px;font-size:11px;font-weight:700;}.b-Error{background:#3b1420;color:#fb7185;}.b-Warning{background:#38280b;color:#fbbf24;}code{color:#93c5fd;}</style></head><body><h1>TofuGuard — Localization &amp; Font Glyph QA Report</h1><p>Generated: " + escHtml(r.generatedAtUtc) + " &middot; Keys: " + r.totalKeys + " &middot; Errors: " + errs + " &middot; Warnings: " + warns + "</p><table><thead><tr><th>Severity</th><th>Category</th><th>Key</th><th>Lang</th><th>Location</th><th>Message</th></tr></thead><tbody>" + rows + "</tbody></table></body></html>";
+  }
+  function downloadFile(name, content, mime) {
+    const blob = new Blob([content], { type: mime });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  // ===================== 7. APP STATE & UI =====================
+  const state = {
+    locFiles: [], // { name, content, type }
+    fonts: [],    // { name, lang, coverage }
+    report: null,
+    sevFilter: "All",
+    catFilter: "All",
+    langFilter: "All",
+    search: ""
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  function getOptions() {
+    return {
+      sourceLanguage: $("optSourceLang").value.trim() || "en",
+      maxLine: parseInt($("optMaxLine").value, 10) || 0,
+      maxTotal: parseInt($("optMaxTotal").value, 10) || 0,
+      useCjkWeight: $("optCjkWeight").checked,
+      cjkFactor: parseFloat($("optCjkFactor").value) || 2.0,
+      checkDup: $("optDup").checked,
+      checkEmpty: $("optEmpty").checked,
+      checkUntrans: $("optUntrans").checked,
+      checkPlaceholder: $("optPlaceholder").checked,
+      checkRichText: $("optRichText").checked,
+      checkLength: $("optLength").checked,
+      checkGlyphs: $("optGlyphs").checked
+    };
+  }
+
+  const LITE_MAX_KEYS = 25;
+  function applyLiteLimit(tables) {
+    let budget = LITE_MAX_KEYS;
+    let total = 0;
+    for (const t of tables) total += t.entries.length;
+    const out = tables.map((t) => {
+      const keep = Math.max(0, Math.min(budget, t.entries.length));
+      budget -= keep;
+      return Object.assign({}, t, { entries: t.entries.slice(0, keep) });
+    });
+    return { tables: out, total: total, scanned: Math.min(total, LITE_MAX_KEYS) };
+  }
+
+  function runAnalysis() {
+    if (state.locFiles.length === 0) {
+      state.report = null;
+      renderAll();
+      return;
+    }
+    const tables = state.locFiles.map((f) =>
+      f.name.toLowerCase().endsWith(".json") ? parseJsonTable(f.content, f.name) : parseCsvTable(f.content, f.name)
+    );
+    const lim = applyLiteLimit(tables);
+    state.report = analyze(lim.tables, state.fonts, getOptions());
+    state.liteInfo = lim;
+    renderAll();
+    const note = $("liteLimitNote");
+    if (note) {
+      note.textContent = lim.total > LITE_MAX_KEYS
+        ? "Scanning first 25 keys (Free Lite Demo) — " + lim.total + " keys found, " + (lim.total - LITE_MAX_KEYS) + " not scanned."
+        : "Scanning first 25 keys (Free Lite Demo).";
+    }
+    if (lim.total > LITE_MAX_KEYS && !state.liteModalShown) {
+      state.liteModalShown = true;
+      $("liteModal").classList.add("open");
+    }
+  }
+
+  function renderFiles() {
+    $("locFileCount").textContent = state.locFiles.length + " loaded";
+    $("locFileList").innerHTML = state.locFiles.map((f, idx) =>
+      '<div class="file-chip"><span class="fname" title="' + escHtml(f.name) + '">' + escHtml(f.name) +
+      '</span><button class="fdel" data-del-loc="' + idx + '">&times;</button></div>'
+    ).join("");
+
+    $("fontFileCount").textContent = state.fonts.length + " loaded";
+    $("fontFileList").innerHTML = state.fonts.map((f, idx) =>
+      '<div class="file-chip"><span class="fname" title="' + escHtml(f.coverage.fontName) + '">' + escHtml(f.coverage.fontName) +
+      '</span><span class="fmeta">fmt' + f.coverage.cmapFormat + ' &middot; ' + f.coverage.glyphCount.toLocaleString() +
+      '</span><select data-font-lang="' + idx + '" style="padding:2px 4px;font-size:11px">' +
+      ["*","en","zh-TW","zh-CN","ja","ko"].map((l) => '<option value="' + l + '"' + (f.lang === l ? " selected" : "") + '>' + l + '</option>').join("") +
+      '</select><button class="fdel" data-del-font="' + idx + '">&times;</button></div>'
+    ).join("");
+  }
+
+  function renderAll() {
+    renderFiles();
+    const r = state.report;
+    const hasReport = !!r;
+    $("btnExportCsv").disabled = !hasReport;
+    $("btnExportJson").disabled = !hasReport;
+    $("btnExportHtml").disabled = !hasReport;
+
+    if (!hasReport) {
+      $("kpiKeys").textContent = "0";
+      $("kpiFiles").textContent = "No files loaded";
+      $("kpiCells").textContent = "0";
+      $("kpiLangs").textContent = "Languages: —";
+      $("kpiErrors").textContent = "0";
+      $("kpiWarnings").textContent = "0";
+      $("catBar").innerHTML = "";
+      $("emptyState").style.display = "flex";
+      $("issuesTable").style.display = "none";
+      return;
+    }
+
+    const errCount = r.issues.filter((i) => i.severity === "Error").length;
+    const warnCount = r.issues.filter((i) => i.severity === "Warning").length;
+    $("kpiKeys").textContent = r.totalKeys.toLocaleString();
+    $("kpiFiles").textContent = r.sourceFiles.length + " file(s) scanned";
+    $("kpiCells").textContent = r.totalCellsChecked.toLocaleString();
+    $("kpiLangs").textContent = "Languages: " + r.languages.join(", ");
+    $("kpiErrors").textContent = errCount.toLocaleString();
+    $("kpiWarnings").textContent = warnCount.toLocaleString();
+
+    // Language dropdown
+    const langSel = $("filterLang");
+    const prevLang = state.langFilter;
+    langSel.innerHTML = '<option value="All">All Languages</option>' +
+      r.languages.map((l) => '<option value="' + escHtml(l) + '">' + escHtml(l) + '</option>').join("");
+    langSel.value = r.languages.includes(prevLang) ? prevLang : "All";
+    state.langFilter = langSel.value;
+
+    // Category chips
+    const catCounts = new Map();
+    for (const i of r.issues) catCounts.set(i.category, (catCounts.get(i.category) || 0) + 1);
+    const cats = [["All", r.issues.length], ...Array.from(catCounts.entries()).sort((a, b) => b[1] - a[1])];
+    $("catBar").innerHTML = cats.map(([cat, cnt]) =>
+      '<button class="cat-chip' + (state.catFilter === cat ? " active" : "") + '" data-cat="' + cat + '">' +
+      cat + ' <span class="cnt">' + cnt + '</span></button>'
+    ).join("");
+
+    // Filtered rows
+    const q = state.search.trim().toLowerCase();
+    const filtered = r.issues.filter((i) => {
+      if (state.sevFilter !== "All" && i.severity !== state.sevFilter) return false;
+      if (state.catFilter !== "All" && i.category !== state.catFilter) return false;
+      if (state.langFilter !== "All" && i.language !== state.langFilter) return false;
+      if (q) {
+        const hay = (i.key + " " + i.message + " " + i.detail + " " + i.sampleText + " " + i.category).toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    $("emptyState").style.display = "none";
+    $("issuesTable").style.display = "table";
+    $("issuesTbody").innerHTML = filtered.length === 0
+      ? '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:32px;">No issues match current filters.</td></tr>'
+      : filtered.map((i) =>
+          '<tr>' +
+          '<td><span class="badge b-' + i.severity + '">' + i.severity + '</span></td>' +
+          '<td><span class="badge b-cat">' + escHtml(i.category) + '</span></td>' +
+          '<td><span class="key-code">' + escHtml(i.key || "—") + '</span></td>' +
+          '<td><span class="badge b-lang">' + escHtml(i.language) + '</span></td>' +
+          '<td><span class="loc-code">' + escHtml(i.sourceFile) + ':' + i.lineNumber + '</span></td>' +
+          '<td><div class="msg-main">' + escHtml(i.message) + '</div>' +
+          (i.detail ? '<div class="msg-detail">' + escHtml(i.detail) + '</div>' : '') +
+          (i.sampleText ? '<div class="msg-sample">' + escHtml(i.sampleText) + '</div>' : '') +
+          '</td></tr>'
+        ).join("");
+  }
+
+  function loadDemoDataset() {
+    const demoCsv = [
+      'key,en,zh-TW,ja,notes',
+      'ui.title.start,"Press <b>Start</b> to begin","按下 <b>開始遊戲</b> 進入冒險","<b>スタート</b>を押して開始","Main menu"',
+      'ui.hud.gold,"Gold: {0:N0} <sprite=0>","金幣：{0:N0} <sprite=0>","ゴールド：{0:N0} <sprite=0>","HUD gold"',
+      'dlg.intro.01,"Welcome, {playerName}! You earned {0:N0} gold.","歡迎 {playerName}！你獲得了 {1} 枚金幣。","ようこそ {playerName}！{0:N0} ゴールド獲得。","Placeholder mismatch"',
+      'dlg.boss.warn,"<color=#FF4444>Warning!</color> The Shadow Dragon approaches.","<color=#FF4444>警告！暗影巨龍即將降臨。","<b><color=#FF4444>警告！</b></color>シャドウドラゴンが出現。","Rich-text tag errors"',
+      'dlg.shop.full,"Your inventory is full.","","持ち物がいっぱいです。","Empty zh-TW"',
+      'item.key.secret,"Obsidian Vault Key","Obsidian Vault Key","黒曜石の金庫の鍵","Untranslated"',
+      'dlg.intro.01,"Duplicate key entry","重複鍵值測試","重複キーテスト","Duplicate key"',
+      'dlg.lore.long,"A brief legend of the northern star.","這是一段故意寫得非常非常長而且沒有換行的繁體中文遊戲劇情對話用來測試對話框寬度是否會超出安全字數限制導致文字被裁切","これはダイアログボックスの最大表示幅を超えてしまうほど長い日本語のテストセリフであり改行が必要です。","CJK overflow"',
+      'dlg.npc.printf,"Deals %d damage and restores %.1f%% HP.","造成 %d 點傷害並恢復 %s%% 生命值。","%d ダメージを与え、HPを %.1f%% 回復する。","Printf mismatch"',
+      'dlg.rare.glyph,"Ancient seal: 𠀀 Dragon Rune ✨","古印記：𠀀 龍紋靐 ✨","古の封印：𠀀 竜紋 ✨","CJK Ext B & rare glyph check"'
+    ].join("\n");
+
+    const demoJson = JSON.stringify({
+      "en": {
+        "menu": { "quit_confirm": "Quit to <b>Desktop</b>? Unsaved progress will be lost." },
+        "combat": { "crit_hit": "<color=#FFD166>CRITICAL!</color> Dealt {damage} dmg to {target}." }
+      },
+      "zh-TW": {
+        "menu": { "quit_confirm": "確定要回到 <b>桌面嗎？未儲存的進度將會遺失。" },
+        "combat": { "crit_hit": "<color=#FFD166>暴擊！</color>對 {target} 造成傷害。" }
+      },
+      "ja": {
+        "menu": { "quit_confirm": "<b>デスクトップ</b>に戻りますか？" },
+        "combat": { "crit_hit": "<color=#FFD166>クリティカル！</color>{target}に{damage}ダメージ。" }
+      }
+    }, null, 2);
+
+    state.locFiles = [
+      { name: "demo_dialogue.csv", content: demoCsv },
+      { name: "demo_ui.json", content: demoJson }
+    ];
+    const demoFontBuf = buildDemoTrueTypeFontBuffer();
+    const cov = parseFontCmap(demoFontBuf, "PixelGameFont-Subset.ttf");
+    state.fonts = [{ name: "PixelGameFont-Subset.ttf", lang: "*", coverage: cov }];
+    state.sevFilter = "All";
+    state.catFilter = "All";
+    state.langFilter = "All";
+    state.search = "";
+    $("filterSearch").value = "";
+    runAnalysis();
+  }
+
+  // Event wiring
+  function wireDropzone(zoneEl, inputEl, handler) {
+    zoneEl.addEventListener("click", () => inputEl.click());
+    zoneEl.addEventListener("dragover", (e) => { e.preventDefault(); zoneEl.classList.add("dragover"); });
+    zoneEl.addEventListener("dragleave", () => zoneEl.classList.remove("dragover"));
+    zoneEl.addEventListener("drop", (e) => { e.preventDefault(); zoneEl.classList.remove("dragover"); handler(e.dataTransfer.files); });
+    inputEl.addEventListener("change", () => { handler(inputEl.files); inputEl.value = ""; });
+  }
+
+  wireDropzone($("locDropzone"), $("locFileInput"), async (files) => {
+    for (const file of files) {
+      const content = await file.text();
+      state.locFiles = state.locFiles.filter((f) => f.name !== file.name);
+      state.locFiles.push({ name: file.name, content });
+    }
+    runAnalysis();
+  });
+
+  wireDropzone($("fontDropzone"), $("fontFileInput"), async (files) => {
+    for (const file of files) {
+      try {
+        const buf = await file.arrayBuffer();
+        const coverage = parseFontCmap(buf, file.name);
+        state.fonts = state.fonts.filter((f) => f.name !== file.name);
+        state.fonts.push({ name: file.name, lang: "*", coverage });
+      } catch (err) {
+        alert("Failed to parse font " + file.name + ": " + err.message);
+      }
+    }
+    runAnalysis();
+  });
+
+  document.addEventListener("click", (e) => {
+    const delLoc = e.target.getAttribute("data-del-loc");
+    if (delLoc !== null) { state.locFiles.splice(parseInt(delLoc, 10), 1); runAnalysis(); return; }
+    const delFont = e.target.getAttribute("data-del-font");
+    if (delFont !== null) { state.fonts.splice(parseInt(delFont, 10), 1); runAnalysis(); return; }
+    const cat = e.target.closest("[data-cat]")?.getAttribute("data-cat");
+    if (cat) { state.catFilter = cat; renderAll(); return; }
+    const sev = e.target.getAttribute("data-sev");
+    if (sev) {
+      state.sevFilter = sev;
+      document.querySelectorAll("#sevGroup .seg-btn").forEach((b) => b.classList.toggle("active", b.getAttribute("data-sev") === sev));
+      renderAll();
+    }
+  });
+
+  document.addEventListener("change", (e) => {
+    const fl = e.target.getAttribute("data-font-lang");
+    if (fl !== null) { state.fonts[parseInt(fl, 10)].lang = e.target.value; runAnalysis(); return; }
+    if (e.target.id === "filterLang") { state.langFilter = e.target.value; renderAll(); return; }
+    if (e.target.id && e.target.id.startsWith("opt")) runAnalysis();
+  });
+
+  $("filterSearch").addEventListener("input", (e) => { state.search = e.target.value; renderAll(); });
+  $("btnResetFilters").addEventListener("click", () => {
+    state.sevFilter = "All"; state.catFilter = "All"; state.langFilter = "All"; state.search = "";
+    $("filterSearch").value = "";
+    document.querySelectorAll("#sevGroup .seg-btn").forEach((b) => b.classList.toggle("active", b.getAttribute("data-sev") === "All"));
+    renderAll();
+  });
+  $("btnLoadDemo").addEventListener("click", loadDemoDataset);
+  $("btnLoadDemoCenter").addEventListener("click", loadDemoDataset);
+  $("btnExportCsv").addEventListener("click", () => state.report && downloadFile("TofuGuard_Report.csv", "\uFEFF" + exportCsv(state.report), "text/csv;charset=utf-8"));
+  $("btnExportJson").addEventListener("click", () => state.report && downloadFile("TofuGuard_Report.json", JSON.stringify(state.report, null, 2), "application/json"));
+  $("btnLiteDetails").addEventListener("click", () => $("liteModal").classList.add("open"));
+  $("btnLiteClose").addEventListener("click", () => $("liteModal").classList.remove("open"));
+  $("liteModal").addEventListener("click", (e) => { if (e.target.id === "liteModal") $("liteModal").classList.remove("open"); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("liteModal").classList.remove("open"); });
+
+  $("btnExportHtml").addEventListener("click", () => state.report && downloadFile("TofuGuard_Report.html", exportHtml(state.report), "text/html;charset=utf-8"));
+
+  // URL param support for automated screenshots / quick demo
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("demo") === "1") {
+    loadDemoDataset();
+    if (params.get("cat")) { state.catFilter = params.get("cat"); renderAll(); }
+    if (params.get("sev")) {
+      state.sevFilter = params.get("sev");
+      document.querySelectorAll("#sevGroup .seg-btn").forEach((b) => b.classList.toggle("active", b.getAttribute("data-sev") === state.sevFilter));
+      renderAll();
+    }
+  }
+})();
+</script>
+</body>
+</html>
